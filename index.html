@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>📖 Hifdh Progress Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+<!-- Font Awesome for icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+/* General styles */
+body {
+    font-family: 'Roboto', sans-serif;
+    background-color: #f8f9fa;
+    margin: 0;
+    padding: 0;
+    color: #333;
+}
+header {
+    background-color: #4CAF50;
+    color: white;
+    text-align: center;
+    padding: 20px 0;
+}
+h1, h2 { margin: 10px 0; }
+.container { max-width: 1200px; margin: auto; padding: 20px; }
+
+/* Streak */
+#streak {
+    font-size: 18px;
+    font-weight: bold;
+    margin: 15px 0;
+}
+
+/* Grid layout */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 10px;
+}
+.day {
+    background-color: #fff;
+    border-radius: 8px;
+    padding: 12px 8px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    cursor: pointer;
+    font-size: 12px;
+    white-space: pre-line;
+    transition: transform 0.1s, box-shadow 0.2s;
+    position: relative;
+}
+.day:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.day.done { background-color: #4CAF50; color: white; }
+.day.missed { background-color: #f44336; color: white; }
+.day.today { border: 3px solid #FFC107; }
+
+/* Charts */
+canvas {
+    margin: 30px auto;
+    background: #fff;
+    padding: 15px;
+    border-radius: 8px;
+    max-width: 90%;
+}
+
+/* Email input section */
+.email-section {
+    background: #fff;
+    padding: 20px;
+    margin: 30px auto;
+    border-radius: 8px;
+    max-width: 500px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.email-section input[type="email"] {
+    width: 70%;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    margin-right: 5px;
+    font-size: 14px;
+}
+.email-section button {
+    padding: 10px 15px;
+    border-radius: 6px;
+    border: none;
+    background-color: #4CAF50;
+    color: white;
+    cursor: pointer;
+    font-weight: bold;
+}
+.email-section button:hover { background-color: #45a049; }
+
+/* Responsive */
+@media(max-width:600px){
+    .grid { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
+    .day { font-size: 10px; padding: 8px 4px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>📖 Hifdh Tracker</h1>
+</header>
+
+<div class="container">
+<p id="streak">Loading streak...</p>
+
+<!-- Daily Grid -->
+<div class="grid" id="grid"></div>
+
+<!-- Summary Bar Chart -->
+<h2>📊 Progress Summary</h2>
+<canvas id="summaryChart" width="600" height="300"></canvas>
+
+<!-- Line Chart Streak -->
+<h2>📈 Daily Streak Over Time</h2>
+<canvas id="streakChart" width="600" height="300"></canvas>
+
+<!-- Email Reminders -->
+<div class="email-section">
+<h2>📧 Get Daily Email Reminder</h2>
+<input type="email" id="emailInput" placeholder="Enter your email">
+<button onclick="saveEmail()">Save</button>
+<p id="emailStatus" style="margin-top:10px; font-size:14px; color:#555;"></p>
+</div>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+// Settings
+const startDate = new Date(2026,1,23);
+const totalPages = 365;
+let progress = JSON.parse(localStorage.getItem("progress")) || {};
+let savedEmail = localStorage.getItem("hifdhEmail") || "";
+
+// Populate email if saved
+if(savedEmail) document.getElementById("emailInput").value = savedEmail;
+
+// Save email function
+function saveEmail() {
+    const email = document.getElementById("emailInput").value.trim();
+    if(email){
+        localStorage.setItem("hifdhEmail", email);
+        document.getElementById("emailStatus").innerText = "Email saved! You will get reminders (manual setup).";
+    } else {
+        document.getElementById("emailStatus").innerText = "Please enter a valid email.";
+    }
+}
+
+// Create Grid
+const grid = document.getElementById("grid");
+const streakText = document.getElementById("streak");
+const today = new Date();
+let dayOfYear = Math.floor((today - startDate)/86400000) + 1;
+
+for(let i=1;i<=totalPages;i++){
+    let div = document.createElement("div");
+    div.className = "day";
+
+    let pageNum = i;
+    let dayDate = new Date(startDate.getTime() + (i-1)*86400000);
+    let dayStr = (dayDate.getMonth()+1)+"/"+dayDate.getDate();
+
+    div.innerText = "P"+pageNum+"\n"+dayStr;
+
+    // Status
+    if(progress[i]==="done") div.classList.add("done");
+    else if(progress[i]==="missed") div.classList.add("missed");
+    if(i===dayOfYear) div.classList.add("today");
+
+    div.onclick = function(){
+        progress[i]="done";
+        localStorage.setItem("progress",JSON.stringify(progress));
+        location.reload();
+    }
+    grid.appendChild(div);
+}
+
+// Auto mark missed
+for(let i=1;i<dayOfYear;i++){
+    if(!progress[i]) progress[i]="missed";
+}
+localStorage.setItem("progress",JSON.stringify(progress));
+
+// Streak
+let streak=0;
+for(let i=1;i<=totalPages;i++){
+    if(progress[i]==="done") streak++;
+    else break;
+}
+streakText.innerText="Current Streak: "+streak+" days";
+
+// Summary Chart
+let doneCount=0,missedCount=0,pendingCount=0;
+for(let i=1;i<=totalPages;i++){
+    if(progress[i]==="done") doneCount++;
+    else if(progress[i]==="missed") missedCount++;
+    else pendingCount++;
+}
+const ctxSummary = document.getElementById('summaryChart').getContext('2d');
+new Chart(ctxSummary,{
+    type:'bar',
+    data:{
+        labels:['Done','Missed','Pending'],
+        datasets:[{
+            data:[doneCount,missedCount,pendingCount],
+            backgroundColor:['#4CAF50','#f44336','#FFC107']
+        }]
+    },
+    options:{
+        responsive:true,
+        plugins:{legend:{display:false}},
+        scales:{y:{beginAtZero:true,max:totalPages}}
+    }
+});
+
+// Streak Line Chart
+let labels=[],streakData=[],streakCounter=0;
+for(let i=1;i<=totalPages;i++){
+    let dayDate=new Date(startDate.getTime()+(i-1)*86400000);
+    labels.push((dayDate.getMonth()+1)+"/"+dayDate.getDate());
+    if(progress[i]==="done") streakCounter++;
+    else streakCounter=0;
+    streakData.push(streakCounter);
+}
+const ctxStreak=document.getElementById('streakChart').getContext('2d');
+new Chart(ctxStreak,{
+    type:'line',
+    data:{
+        labels:labels,
+        datasets:[{
+            label:'Daily Streak',
+            data:streakData,
+            borderColor:'#4CAF50',
+            backgroundColor:'rgba(76,175,80,0.2)',
+            fill:true,
+            tension:0.2,
+            pointRadius:2
+        }]
+    },
+    options:{
+        responsive:true,
+        plugins:{legend:{display:false}},
+        scales:{y:{beginAtZero:true,max:totalPages}}
+    }
+});
+</script>
+
+</body>
+</html>
